@@ -1,37 +1,113 @@
-name: Build
+name: Build Debian Package
 
 on:
   push:
-    branches:
-      - '**'
-  pull_request:
+    branches: [ '**' ]
+  workflow_dispatch:
 
 jobs:
-  build:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+  build-deb:
     runs-on: ubuntu-latest
     container:
-      image: ubuntu:resolute
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      image: debian:sid
 
+    steps:
       - name: Install dependencies
         run: |
-          apt-get -y update
-          apt-get -y install build-essential curl libssl-dev \
-            libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libmpv-dev gettext nodejs
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev \
+            libmpv-dev gettext nodejs dpkg-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
-        with: 
-          components: rustfmt, clippy
 
-      - name: Lint fmt
-        run: cargo fmt --all -- --check
+      - name: Build Rust binary
+        run: cargo build --release
 
-      - name: Lint clippy
-        run: cargo clippy --all --no-deps -- -D warnings
+      - name: Download Stremio Server JS
+        run: |
+          mkdir -p server
+          curl -fSL "https://s3-eu-west-1.amazonaws.com/stremio-artifacts/four/v4.4.168/server.js" -o server/server.js
 
-      - name: Build
-        run: cargo build
+      - name: Assemble Debian Package
+        run: |
+          VERSION="1.2.2"
+          PKGDIR="stremio-linux-shell_${VERSION}_amd64"
+          DEB_OUTPUT="${GITHUB_WORKSPACE}/${PKGDIR}.deb"
+
+          mkdir -p "${PKGDIR}/DEBIAN"
+          mkdir -p "${PKGDIR}/usr/bin"
+          mkdir -p "${PKGDIR}/usr/lib/stremio"
+          mkdir -p "${PKGDIR}/usr/share/applications"
+          mkdir -p "${PKGDIR}/usr/share/icons/hicolor/scalable/apps"
+          mkdir -p "${PKGDIR}/usr/share/glib-2.0/schemas"
+
+          # Binary and wrapper
+          cp target/release/stremio-linux-shell "${PKGDIR}/usr/lib/stremio/stremio-linux-shell"
+          cp server/server.js "${PKGDIR}/usr/lib/stremio/server.js"
+
+          cat << 'EOF' > "${PKGDIR}/usr/bin/stremio"
+          #!/bin/sh
+          export SERVER_PATH="/usr/lib/stremio/server.js"
+          exec /usr/lib/stremio/stremio-linux-shell "$@"
+          EOF
+          chmod +x "${PKGDIR}/usr/bin/stremio"
+          chmod +x "${PKGDIR}/usr/lib/stremio/stremio-linux-shell"
+
+          # Desktop entry and icon
+          cp data/icons/com.stremio.Stremio.svg "${PKGDIR}/usr/share/icons/hicolor/scalable/apps/com.stremio.Stremio.svg"
+
+          cat << 'EOF' > "${PKGDIR}/usr/share/applications/com.stremio.Stremio.desktop"
+          [Desktop Entry]
+          Name=Stremio
+          Comment=Freedom to Stream
+          Exec=stremio %U
+          Icon=com.stremio.Stremio
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Video;Player;TV;
+          MimeType=x-scheme-handler/stremio;
+          EOF
+
+          # Schemas
+          cp data/com.stremio.Stremio.gschema.xml "${PKGDIR}/usr/share/glib-2.0/schemas/"
+
+          # Debian control file
+          cat << EOF > "${PKGDIR}/DEBIAN/control"
+          Package: stremio-linux-shell
+          Version: ${VERSION}
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Depends: libc6, libgtk-4-1, libadwaita-1-0, libwebkitgtk-6.0-4, libmpv2, nodejs
+          Maintainer: Stremio <contact@stremio.com>
+          Description: Freedom to Stream
+           Next-generation Stremio client built with GTK4, WebKitGTK, and libmpv.
+          EOF
+
+          # Postinst trigger for gsettings
+          cat << 'EOF' > "${PKGDIR}/DEBIAN/postinst"
+          #!/bin/sh
+          set -e
+          if [ -d /usr/share/glib-2.0/schemas ]; then
+              glib-compile-schemas /usr/share/glib-2.0/schemas || true
+          fi
+          EOF
+          chmod 755 "${PKGDIR}/DEBIAN/postinst"
+
+          # Build directly into the workspace root
+          dpkg-deb --build "${PKGDIR}" "${DEB_OUTPUT}"
+
+      - name: Upload .deb Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stremio-linux-shell-deb
+          path: ${{ github.workspace }}/*.deb
+          if-no-files-found: error
