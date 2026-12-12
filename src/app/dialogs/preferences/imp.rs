@@ -22,6 +22,8 @@ pub struct PreferencesDialog {
     #[template_child]
     no_window_decorations: TemplateChild<adw::SwitchRow>,
     #[template_child]
+    autoplay_first_stream: TemplateChild<adw::SwitchRow>,
+    #[template_child]
     mpv_config_location: TemplateChild<adw::EntryRow>,
 }
 
@@ -51,6 +53,13 @@ impl PreferencesDialog {
                 self.no_window_decorations.is_active(),
             )
             .ok();
+    }
+
+    #[template_callback]
+    fn on_autoplay_first_stream_changed(&self) {
+        let settings = Settings::new(APP_ID);
+        let active = self.autoplay_first_stream.is_active();
+        settings.set_boolean("autoplay-first-stream", active).ok();
     }
 
     #[template_callback]
@@ -118,6 +127,9 @@ impl ObjectImpl for PreferencesDialog {
 
         let no_window_decorations = settings.boolean("no-window-decorations");
         self.no_window_decorations.set_active(no_window_decorations);
+
+        let autoplay_first_stream = settings.boolean("autoplay-first-stream");
+        self.autoplay_first_stream.set_active(autoplay_first_stream);
 
         let mpv_config_location = settings.string("mpv-config-location");
         self.mpv_config_location.set_text(&mpv_config_location);

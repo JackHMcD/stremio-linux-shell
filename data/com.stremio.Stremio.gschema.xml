@@ -33,5 +33,9 @@
             <default>"~/.config/mpv/mpv.conf"</default>
             <summary>Location of the MPV configuration file</summary>
         </key>
+        <key name="autoplay-first-stream" type="b">
+            <default>false</default>
+            <summary>Autoplay first stream</summary>
+        </key>
     </schema>
 </schemalist>

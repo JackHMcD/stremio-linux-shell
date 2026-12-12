@@ -40,6 +40,21 @@
 
                 <child>
                     <object class="AdwPreferencesGroup">
+                        <property name="title" translatable="yes">Playback</property>
+
+                        <child>
+                            <object class="AdwSwitchRow" id="autoplay_first_stream">
+                                <property name="title" translatable="yes">Autoplay first stream</property>
+                                <property name="subtitle" translatable="yes">Automatically play the first available stream when opening a title or episode</property>
+
+                                <signal name="notify::active" handler="on_autoplay_first_stream_changed" swapped="true"/>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+
+                <child>
+                    <object class="AdwPreferencesGroup">
                         <property name="title" translatable="yes">MPV</property>
 
                        <child>

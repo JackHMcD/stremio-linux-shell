@@ -45,3 +45,12 @@ msgstr "Nécessite de redémarrer l'application pour que les modifications prenn
 msgid "Configuration file location"
 msgstr "Emplacement du fichier de configuration"
 
+msgid "Playback"
+msgstr "Lecture"
+
+msgid "Autoplay first stream"
+msgstr "Lire automatiquement le premier flux"
+
+msgid "Automatically play the first available stream when opening a title or episode"
+msgstr "Lance automatiquement le premier flux disponible lors de l'ouverture d'un titre ou d'un épisode"
+

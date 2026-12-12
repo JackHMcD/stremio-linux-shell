@@ -1,12 +1,15 @@
 use std::cell::{Cell, RefCell};
 
 use adw::{prelude::*, subclass::prelude::*};
-use gtk::glib::{self, Properties, clone};
+use gtk::{
+    gio::Settings,
+    glib::{self, Properties, clone},
+};
 use tracing::error;
 
 use crate::{
     app::{
-        config::URI_SCHEME,
+        config::{APP_ID, URI_SCHEME},
         discord::Discord,
         ipc::{
             self,
@@ -22,6 +25,7 @@ use crate::{
 };
 
 const PRELOAD_SCRIPT: &str = include_str!("ipc/preload.js");
+const AUTOPLAY_SCRIPT: &str = include_str!("ipc/autoplay.js");
 
 #[derive(Properties, Default)]
 #[properties(wrapper_type = super::Application)]
@@ -32,6 +36,7 @@ pub struct Application {
     startup_url: RefCell<String>,
     #[property(get, set)]
     decorations: Cell<bool>,
+    settings: RefCell<Option<Settings>>,
     tray: RefCell<Option<Tray>>,
     mpris: RefCell<Option<Mpris>>,
     window: RefCell<Option<Window>>,
@@ -69,6 +74,7 @@ impl ApplicationImpl for Application {
             return;
         }
 
+        let settings = Settings::new(APP_ID);
         let tray = Tray::default();
         let video = Video::default();
         let mpris = Mpris::default();
@@ -78,9 +84,31 @@ impl ApplicationImpl for Application {
         let dev_mode = self.dev_mode.get();
 
         let webview = WebView::default();
-        webview.load_uri(&startup_url);
         webview.inject_script(PRELOAD_SCRIPT);
+        webview.inject_script(AUTOPLAY_SCRIPT);
+        webview.load_uri(&startup_url);
         webview.dev_mode(dev_mode);
+
+        settings.connect_changed(
+            Some("autoplay-first-stream"),
+            clone!(
+                #[weak]
+                webview,
+                move |settings, _| {
+                    let enabled = settings.boolean("autoplay-first-stream");
+                    webview.set_autoplay_first_stream(enabled);
+                }
+            ),
+        );
+
+        webview.connect_load_finished(clone!(
+            #[weak]
+            settings,
+            move |webview| {
+                let enabled = settings.boolean("autoplay-first-stream");
+                webview.set_autoplay_first_stream(enabled);
+            }
+        ));
 
         let window = Window::new(&app);
         window.set_property("decorations", self.decorations.get());
@@ -138,12 +166,17 @@ impl ApplicationImpl for Application {
             video,
             #[weak]
             mpris,
+            #[weak]
+            settings,
             move |webview: WebView, message: &str| {
                 if let Ok(event) = ipc::parse_request(message) {
                     match event {
                         IpcEvent::Init => {
                             let message = ipc::create_response(IpcEvent::Init);
                             webview.send(&message);
+
+                            let enabled = settings.boolean("autoplay-first-stream");
+                            webview.set_autoplay_first_stream(enabled);
                         }
                         IpcEvent::Ready => {
                             if let Some(ref uri) = *deeplink.borrow() {
@@ -285,6 +318,7 @@ impl ApplicationImpl for Application {
 
         window.present();
 
+        *self.settings.borrow_mut() = Some(settings);
         *self.tray.borrow_mut() = Some(tray);
         *self.mpris.borrow_mut() = Some(mpris);
         *self.window.borrow_mut() = Some(window);

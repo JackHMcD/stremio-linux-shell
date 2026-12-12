@@ -44,3 +44,12 @@ msgstr "Es necesario reiniciar la aplicación para que los cambios surtan efecto
 
 msgid "Configuration file location"
 msgstr "Ubicación del archivo de configuración"
+
+msgid "Playback"
+msgstr "Reproducción"
+
+msgid "Autoplay first stream"
+msgstr "Reproducir automáticamente la primera fuente"
+
+msgid "Automatically play the first available stream when opening a title or episode"
+msgstr "Reproduce automáticamente la primera fuente disponible al abrir un título o episodio"

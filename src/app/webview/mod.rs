@@ -10,7 +10,7 @@ use gtk::{
 };
 use tracing::error;
 use webkit::{
-    NavigationPolicyDecision, PolicyDecisionType, UserContentInjectedFrames, UserScript,
+    LoadEvent, NavigationPolicyDecision, PolicyDecisionType, UserContentInjectedFrames, UserScript,
     UserScriptInjectionTime, prelude::WebViewExt,
 };
 
@@ -86,6 +86,34 @@ impl WebView {
                     error!("Failed to send message: {e}");
                 }
             });
+    }
+
+    pub fn set_autoplay_first_stream(&self, enabled: bool) {
+        let widget = self.imp();
+        let script = format!("globalThis.__setAutoplayFirstStream?.({enabled})");
+
+        widget
+            .webview
+            .evaluate_javascript(&script, None, None, Cancellable::NONE, |result| {
+                if let Err(e) = result {
+                    error!("Failed to set autoplay first stream: {e}");
+                }
+            });
+    }
+
+    pub fn connect_load_finished<T: Fn(WebView) + 'static>(&self, callback: T) {
+        let widget = self.imp();
+        let webview = self;
+
+        widget.webview.connect_load_changed(clone!(
+            #[weak]
+            webview,
+            move |_, load_event| {
+                if load_event == LoadEvent::Finished {
+                    callback(webview);
+                }
+            }
+        ));
     }
 
     pub fn connect_ipc<T: Fn(WebView, &str) + 'static>(&self, callback: T) {
