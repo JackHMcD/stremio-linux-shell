@@ -5,13 +5,27 @@ use gtk::{
     glib::{self, clone},
     prelude::*,
 };
-use webkit::{WebView as WebKitWebView, prelude::*};
+use webkit::{AutoplayPolicy, WebView as WebKitWebView, WebsitePolicies, prelude::*};
 
 use super::ext::SettingsExt;
+use crate::utils;
 
-#[derive(Default)]
 pub struct WebView {
     pub webview: WebKitWebView,
+}
+
+impl Default for WebView {
+    fn default() -> Self {
+        let website_policies = WebsitePolicies::builder()
+            .autoplay(AutoplayPolicy::Allow)
+            .build();
+
+        Self {
+            webview: WebKitWebView::builder()
+                .website_policies(&website_policies)
+                .build(),
+        }
+    }
 }
 
 #[glib::object_subclass]
@@ -33,14 +47,21 @@ impl ObjectImpl for WebView {
             .set_background_color(&RGBA::new(0.0, 0.0, 0.0, 0.0));
 
         if let Some(settings) = WebViewExt::settings(&self.webview) {
-            settings.set_enable_media(false);
+            settings.set_enable_media(true);
             settings.set_enable_media_capabilities(false);
             settings.set_enable_media_stream(false);
             settings.set_enable_webaudio(false);
             settings.set_javascript_can_access_clipboard(true);
 
             // https://github.com/Stremio/stremio-linux-shell/issues/170
-            if webkit::functions::major_version() == 2 && webkit::functions::minor_version() == 54 {
+            //
+            // Not applied on the NVIDIA proprietary driver: with TextureMapper, the web process
+            // leaks one sync_file fd per composited frame until it hits RLIMIT_NOFILE (1024),
+            // at which point GPU fence creation fails and the UI freezes.
+            if webkit::functions::major_version() == 2
+                && webkit::functions::minor_version() == 54
+                && !utils::is_nvidia_gl_driver()
+            {
                 // Use TextureMapper instead of Skia for layer composition
                 if let Some(compositor) = settings.find_feature("UseSkiaForComposition") {
                     settings.set_feature_enabled(&compositor, false);
