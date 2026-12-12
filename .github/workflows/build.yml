@@ -29,7 +29,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build Rust binary
-        run: cargo build --release
+        run: STREMIO_APP_ID=com.stremio.Stremio.LinuxShell cargo build --release
 
       - name: Download Stremio Server JS
         run: |
@@ -38,38 +38,38 @@ jobs:
 
       - name: Assemble Debian Package
         run: |
-          VERSION="1.2.2"
+          VERSION="$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)"
           PKGDIR="stremio-linux-shell_${VERSION}_amd64"
           DEB_OUTPUT="${GITHUB_WORKSPACE}/${PKGDIR}.deb"
 
           mkdir -p "${PKGDIR}/DEBIAN"
           mkdir -p "${PKGDIR}/usr/bin"
-          mkdir -p "${PKGDIR}/usr/lib/stremio"
+          mkdir -p "${PKGDIR}/usr/lib/stremio-linux-shell"
           mkdir -p "${PKGDIR}/usr/share/applications"
           mkdir -p "${PKGDIR}/usr/share/icons/hicolor/scalable/apps"
           mkdir -p "${PKGDIR}/usr/share/glib-2.0/schemas"
 
           # Binary and wrapper
-          cp target/release/stremio-linux-shell "${PKGDIR}/usr/lib/stremio/stremio-linux-shell"
-          cp server/server.js "${PKGDIR}/usr/lib/stremio/server.js"
+          cp target/release/stremio-linux-shell "${PKGDIR}/usr/lib/stremio-linux-shell/stremio-linux-shell"
+          cp server/server.js "${PKGDIR}/usr/lib/stremio-linux-shell/server.js"
 
-          cat << 'EOF' > "${PKGDIR}/usr/bin/stremio"
+          cat << 'EOF' > "${PKGDIR}/usr/bin/stremio-linux-shell"
           #!/bin/sh
-          export SERVER_PATH="/usr/lib/stremio/server.js"
-          exec /usr/lib/stremio/stremio-linux-shell "$@"
+          export SERVER_PATH="/usr/lib/stremio-linux-shell/server.js"
+          exec /usr/lib/stremio-linux-shell/stremio-linux-shell "$@"
           EOF
-          chmod +x "${PKGDIR}/usr/bin/stremio"
-          chmod +x "${PKGDIR}/usr/lib/stremio/stremio-linux-shell"
+          chmod +x "${PKGDIR}/usr/bin/stremio-linux-shell"
+          chmod +x "${PKGDIR}/usr/lib/stremio-linux-shell/stremio-linux-shell"
 
           # Desktop entry and icon
-          cp data/icons/com.stremio.Stremio.svg "${PKGDIR}/usr/share/icons/hicolor/scalable/apps/com.stremio.Stremio.svg"
+          cp data/icons/com.stremio.Stremio.svg "${PKGDIR}/usr/share/icons/hicolor/scalable/apps/com.stremio.Stremio.LinuxShell.svg"
 
-          cat << 'EOF' > "${PKGDIR}/usr/share/applications/com.stremio.Stremio.desktop"
+          cat << 'EOF' > "${PKGDIR}/usr/share/applications/com.stremio.Stremio.LinuxShell.desktop"
           [Desktop Entry]
-          Name=Stremio
+          Name=Stremio Linux Shell
           Comment=Freedom to Stream
-          Exec=stremio %U
-          Icon=com.stremio.Stremio
+          Exec=stremio-linux-shell %U
+          Icon=com.stremio.Stremio.LinuxShell
           Terminal=false
           Type=Application
           Categories=AudioVideo;Video;Player;TV;
@@ -77,7 +77,11 @@ jobs:
           EOF
 
           # Schemas
-          cp data/com.stremio.Stremio.gschema.xml "${PKGDIR}/usr/share/glib-2.0/schemas/"
+          sed \
+            -e 's/com\.stremio\.Stremio/com.stremio.Stremio.LinuxShell/g' \
+            -e 's#/com/stremio/stremio/#/com/stremio/linux-shell/#g' \
+            data/com.stremio.Stremio.gschema.xml \
+            > "${PKGDIR}/usr/share/glib-2.0/schemas/com.stremio.Stremio.LinuxShell.gschema.xml"
 
           # Debian control file
           cat << EOF > "${PKGDIR}/DEBIAN/control"
